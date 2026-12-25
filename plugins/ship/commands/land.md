@@ -1,6 +1,6 @@
 ---
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, Skill
-description: Alias for /ship:ship — finish the current task and ship it (rebase, quality gates, code review, mark task done, then open a PR or merge back linearly)
+description: Alias for /ship:ship — finish the current task and ship it (rebase, simplify, quality gates, code review, mark task done, then open a PR or merge back linearly)
 user-invocable: true
 argument-hint: "[--skip-gates] [--skip-review]"
 ---
