@@ -208,30 +208,35 @@ session:
 
 1. **Rebase** — brings the change up to date with its base first, via `rebase`
    (below), so everything after it checks the change as it will land.
-2. **Quality gates** — discover and run the project's type-check / test / build /
+2. **Simplify** — runs Claude Code's bundled `/simplify` once on the change, so
+   the gates and the review check the cleaned-up code. Skipped, with a note in the
+   summary, where that skill isn't available, as in Codex and OpenCode.
+3. **Quality gates** — discover and run the project's type-check / test / build /
    lint commands and fix any failures (never ships past a red gate).
-3. **Code review** — reviews the local change before anything is committed, via
+4. **Code review** — reviews the local change before anything is committed, via
    `review-fix-loop` (below), which fixes the warranted findings and re-reviews
    the fixes. No open PR is required.
-4. **Task** — if `docs/TASKS.md` exists and the session worked a task, marks it
+5. **Task** — if `docs/TASKS.md` exists and the session worked a task, marks it
    done with the host's task helper (`/tasks:tasks-done` in Claude Code). Without
    one, a frontmatter plan is left for you to run `/tasks:tasks-done`, since its
    `TASKS.md` is generated; an older checkbox plan is updated directly.
-5. **PR** — if there's a GitHub remote: branch if needed, rebase again in case
+6. **PR** — if there's a GitHub remote: branch if needed, rebase again in case
    the base moved during review, then commit + push + open a PR using the
    host's publishing helper when available, else `git`/`gh`.
-6. **Drive to green** — hands the PR to `drive-pr` (below): polls checks, fixes
+7. **Drive to green** — hands the PR to `drive-pr` (below): polls checks, fixes
    failures, rebases (via `rebase`) when the PR falls behind, and addresses review comments.
-   Every fix gets the same local review as step 3 before it is pushed, and every
+   Every fix gets the same local review as step 4 before it is pushed, and every
    handled review thread is replied to and resolved. Stops once green — the final
    merge is left to you.
-7. **No remote** — if there's no GitHub remote, rebases (via `rebase`) onto the
+8. **No remote** — if there's no GitHub remote, rebases (via `rebase`) onto the
    default branch and fast-forward merges to keep history linear (safe for parallel worktrees).
 
-A caller that already did steps 2 or 3 can pass `--skip-gates` or
+A caller that already did steps 3 or 4 can pass `--skip-gates` or
 `--skip-review` (`/ship --skip-review`). `--skip-review` counts only a
 `review-fix-loop` run that left no critical or important finding open, or a
-`review-changes` run with no findings — not `/code-review` or another reviewer. Either skip lapses
+`review-changes` run with no findings — not `/code-review` or another reviewer.
+It also skips step 2, which would change the reviewed code. Under `--skip-gates`
+alone step 2 still runs, and if it edits anything the gates run after all. Either skip lapses
 when the rebase in step 1 pulls in upstream commits or later code changes, and
 the PR-time rebase and `drive-pr` still verify their own changes.
 
@@ -253,7 +258,7 @@ draft PR, `ship` drives it green and then marks it ready for review.
 
 #### drive-pr
 
-Step 6 on its own, for any open PR — including ones `ship` didn't open. Run
+Step 7 on its own, for any open PR — including ones `ship` didn't open. Run
 `/drive-pr [number|url]` in Claude Code or `$drive-pr` in Codex; with no PR given
 it uses the current branch's. It checks out the PR's branch when the working tree
 is clean, watches checks and fixes failures, rebases onto the PR's base when it

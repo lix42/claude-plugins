@@ -4,15 +4,15 @@ description: >-
   Take a finished coding change from "done writing code" to "ready to merge."
   Use when the user invokes $ship or /ship, asks to ship or wrap up a finished
   change, wants to open a pull request and drive it to green, or asks to refresh
-  ship configuration. Rebase onto the base, run project quality gates, review
-  the diff, update tracked-task state, then publish and stabilize a GitHub PR
-  or integrate linearly when no GitHub remote exists.
+  ship configuration. Rebase onto the base, simplify the change, run project
+  quality gates, review the diff, update tracked-task state, then publish and
+  stabilize a GitHub PR or integrate linearly when no GitHub remote exists.
 allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Task, Skill
 ---
 
 # Ship
 
-Carry a finished change through verification, review, task completion, and
+Carry a finished change through cleanup, verification, review, task completion, and
 publication. Invoking this workflow authorizes its normal outward
 actions, including pushing a branch and opening or updating a pull request.
 
@@ -36,25 +36,28 @@ a helper exists because its plugin is mentioned in documentation.
 Inputs, from the user or the calling workflow:
 
 - **`--skip-gates`** — the caller already ran this repository's `qualityGates`
-  commands, green, against the change as it stands. Skip step 2.
+  commands, green, against the change as it stands. Skip step 3. Step 2 still
+  runs, since the gates say nothing about cleanup.
 - **`--skip-review`** — the caller already ran this plugin's `review-fix-loop`
   skill on the change as it stands, and it left no critical or important
-  finding open. Skip step 3. A bare `review-changes` run counts only when its
+  finding open. Skip step 4, and step 2 with it: simplifying would change the
+  code that was reviewed. A bare `review-changes` run counts only when its
   report had no findings, since fixes made after it went unreviewed. Another
   reviewer — `/code-review`, `/codex:review`, a human — is not the same review
-  and does not count: when that is what the caller ran, run step 3 anyway.
+  and does not count: when that is what the caller ran, run step 4 anyway.
 
 A skip vouches only for the code the caller checked, so it lapses — run the
 step anyway and tell the user why — when:
 
 - the rebase in step 1 integrated upstream commits or adapted the change, since
-  the code being shipped is no longer the code that was checked; or
+  the code being shipped is no longer the code that was checked;
+- step 2 edited the change, which lapses `--skip-gates`; or
 - this workflow changes code before publishing, such as a gate fix after a
   skipped review: review that new code with `review-fix-loop`, and rerun every
   gate it could affect.
 
-The skips cover steps 2 and 3 only. The pre-publish rebase in step 5 and
-`drive-pr` in step 6 still verify whatever they change, because the caller never
+The skips cover steps 2 to 4 only. The pre-publish rebase in step 6 and
+`drive-pr` in step 7 still verify whatever they change, because the caller never
 checked that code.
 
 ## Refresh configuration
@@ -96,8 +99,8 @@ the user to refresh the config afterward.
 
 ## 1. Rebase onto the base branch
 
-Bring the change up to date with its base before verifying it, so the gates and
-the review loop judge the change as it will land. Invoke the `rebase` skill
+Bring the change up to date with its base before verifying it, so the cleanup,
+the gates, and the review loop judge the change as it will land. Invoke the `rebase` skill
 bundled with this plugin — `ship:rebase` through the Skill tool in Claude Code,
 `$rebase` in Codex — saying that the working-tree change is the change being
 shipped (it may stash and restore it) and that this workflow runs the gates and
@@ -109,7 +112,37 @@ It reuses the config already loaded here. When it reports a large impact and
 asks the user how to adapt, or stops on a review finding that blocks it, wait
 for the answer before continuing.
 
-## 2. Pass quality gates
+## 2. Simplify the change
+
+Skip this step under `--skip-review` unless that skip has lapsed (see the inputs
+above).
+
+Clean the change up before verifying it, so the gates and the review loop check
+the simplified code. When this session's live skill list has the bundled
+`simplify` skill, as in Claude Code, invoke it once through the Skill tool. Its
+default scope is not documented, so state in the arguments:
+
+- the scope: the working-tree change being shipped, untracked files included,
+  or, once it is committed, `git diff <target>...HEAD` plus any uncommitted
+  part of the change, where `<target>` is the target ref the rebase in step 1
+  resolved;
+- that it must leave unrelated changes and code outside that scope alone, except
+  where reusing an existing helper requires touching it;
+- that behavior must not change, and that it must leave its edits uncommitted
+  and never commit or push.
+
+Its edits land in the same working tree as the change, so snapshot the tree
+before and after with the command in **1. Review** of
+`../review-fix-loop/SKILL.md`, and read `git diff <before> <after>`. Revert any
+edit that changes behavior or strays from the scope, without touching the
+change's own work. An empty diff means step 2 edited nothing.
+
+This step is optional cleanup and never blocks shipping. When the skill is not
+listed, as in Codex or OpenCode, or cannot be invoked, skip the step and say so
+in the final summary. Do not substitute another skill or simplify by hand. Never
+rerun it on later fixes.
+
+## 3. Pass quality gates
 
 Skip this step under `--skip-gates` unless the skip has lapsed (see the inputs
 above).
@@ -124,7 +157,7 @@ against identical code in this session need not be repeated.
 Fix failures and rerun affected gates until green. If code changes later in the
 workflow, rerun every gate that could be affected.
 
-## 3. Review the local diff
+## 4. Review the local diff
 
 Skip this step under `--skip-review` unless the skip has lapsed (see the inputs
 above).
@@ -133,7 +166,8 @@ This step reviews the working change and runs before any commit or pull request.
 Invoke the `review-fix-loop` skill bundled with this plugin —
 `ship:review-fix-loop` through the Skill tool in Claude Code, `$review-fix-loop`
 in Codex — scoped to the working tree while the change is uncommitted, or once it
-is committed to `git diff <target>...HEAD`, where `<target>` is the target ref
+is committed to `git diff <target>...HEAD` plus any uncommitted edits the earlier
+steps made to it, where `<target>` is the target ref
 the rebase in step 1 resolved (`<remote>/<base>` when a GitHub remote exists).
 A local base branch can be missing or stale, which would pull upstream commits
 into the review. If the skill
@@ -146,7 +180,7 @@ re-reviews each round of fixes — widening the review to code a fix could affec
 it leaves open blocks this workflow: stop and put it to the user. A missing pull
 request is never a reason to skip the review.
 
-## 4. Complete a tracked task
+## 5. Complete a tracked task
 
 When `tasks.tasksFile` is set and the current change clearly implements one task:
 
@@ -183,7 +217,7 @@ Identify the task from the task goal, branch, diff, and session context. Ask the
 user if multiple tasks remain plausible. Skip when there is no task file or the
 change is not tracked.
 
-## 5. Publish when a GitHub remote exists
+## 6. Publish when a GitHub remote exists
 
 Follow this path only when `environment.hasGitHubRemote` is true.
 
@@ -197,7 +231,8 @@ Follow this path only when `environment.hasGitHubRemote` is true.
 3. If `skills.publishing` is set, invoke that exact helper. Otherwise stage the
    intended files, commit with a clear imperative summary and rationale, push
    with upstream tracking, and create a concise PR with `gh pr create`.
-   Commit any adaptations the rebase left uncommitted along with the change.
+   Commit any adaptations, simplifications, and fixes earlier steps left
+   uncommitted along with the change.
    When the branch was already pushed and a rebase in this run rewrote its
    commits, a plain push is rejected: push it yourself with
    `git push --force-with-lease --force-if-includes` before invoking a
@@ -210,11 +245,11 @@ Follow this path only when `environment.hasGitHubRemote` is true.
 Continue immediately to stabilization. Do not stop merely because a publishing
 helper returned a pull-request URL.
 
-## 6. Drive the pull request to green
+## 7. Drive the pull request to green
 
 Hand the pull request just published to the `drive-pr` skill bundled with this
 plugin — `ship:drive-pr` through the Skill tool in Claude Code, `$drive-pr` in
-Codex — with its number and `--mark-ready`, since a draft from step 5 is this
+Codex — with its number and `--mark-ready`, since a draft from step 6 is this
 workflow's intermediate state rather than the user's choice. It watches checks,
 rebases with the `rebase` skill when the branch falls behind, reviews every fix
 with the `review-fix-loop` skill before pushing it, and replies to and resolves
@@ -223,7 +258,7 @@ relative to this file and follow it directly.
 
 It reuses the config already loaded here. Never merge the pull request.
 
-## 7. Integrate linearly when no GitHub remote exists
+## 8. Integrate linearly when no GitHub remote exists
 
 Follow this path only when `environment.hasGitHubRemote` is false:
 
@@ -244,6 +279,7 @@ Report the resulting default-branch commit.
 ## Finish
 
 Summarize the rebases (upstream commits integrated, impact, and any adaptation),
+what step 2 simplified or why it was skipped,
 the gates that passed, review outcome (the reviewers run with their models,
 the re-review rounds and their scopes, findings fixed and declined), task
 updates, and publication result. For
